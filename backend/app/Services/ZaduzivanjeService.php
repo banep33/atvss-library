@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\PoslovnaGreska;
 use App\Models\{Zaduzivanje, PrimerakKnjige, Rezervacija};
 use App\Enums\PrimerakStatus;
 use App\Enums\RezervacijaStatus;
@@ -19,13 +20,28 @@ class ZaduzivanjeService
 
     public function zaduzi(int $userId, int $primerakId, string $rokVracanja): void
     {
-        $primerak = PrimerakKnjige::findOrFail($primerakId);
+        DB::transaction(function () use ($userId, $primerakId, $rokVracanja) {
+            // Stanje se čita unutar transakcije, da dva istovremena zahteva ne
+            // bi zadužila isti primerak ili istom članu dve knjige.
+            $primerak = PrimerakKnjige::lockForUpdate()->findOrFail($primerakId);
 
-        if (!in_array($primerak->status, [PrimerakStatus::Slobodna, PrimerakStatus::Rezervisana])) {
-            throw new \Exception('Primerak nije dostupan za zadužavanje.');
-        }
+            if (!in_array($primerak->status, [PrimerakStatus::Slobodna, PrimerakStatus::Rezervisana], true)) {
+                throw new PoslovnaGreska('Primerak nije dostupan za zadužavanje.');
+            }
 
-        DB::transaction(function () use ($userId, $primerak, $rokVracanja) {
+            if (Zaduzivanje::where('user_id', $userId)->whereNull('datum_vracanja')->exists()) {
+                throw new PoslovnaGreska('Korisnik već ima zaduženu knjigu. Mora je vratiti pre novog zaduženja.');
+            }
+
+            $tudja = Rezervacija::where('primerak_id', $primerak->id)
+                ->where('status', RezervacijaStatus::Odobrena)
+                ->where('user_id', '!=', $userId)
+                ->exists();
+
+            if ($primerak->status === PrimerakStatus::Rezervisana && $tudja) {
+                throw new PoslovnaGreska('Primerak je rezervisan za drugog člana.');
+            }
+
             $zaduzivanje = Zaduzivanje::create([
                 'user_id'         => $userId,
                 'primerak_id'     => $primerak->id,
@@ -38,9 +54,20 @@ class ZaduzivanjeService
             $rezervacija = Rezervacija::where('user_id', $userId)
                 ->where('knjiga_id', $primerak->knjiga_id)
                 ->whereIn('status', [RezervacijaStatus::NaCekanju, RezervacijaStatus::Odobrena, RezervacijaStatus::Preuzeta])
+                ->where('vracena', false)
                 ->first();
 
             if ($rezervacija) {
+                // Član preuzima drugi primerak od onog koji mu je čuvan:
+                // sačuvani se oslobađa, inače ostaje zauvek „rezervisan".
+                if ($rezervacija->status === RezervacijaStatus::Odobrena
+                    && $rezervacija->primerak_id
+                    && $rezervacija->primerak_id !== $primerak->id) {
+                    PrimerakKnjige::whereKey($rezervacija->primerak_id)
+                        ->where('status', PrimerakStatus::Rezervisana)
+                        ->update(['status' => PrimerakStatus::Slobodna]);
+                }
+
                 $rezervacija->update([
                     'status'            => RezervacijaStatus::Preuzeta,
                     'primerak_id'       => $primerak->id,
@@ -70,12 +97,12 @@ class ZaduzivanjeService
     public function vrati(Zaduzivanje $zaduzivanje): void
     {
         if ($zaduzivanje->datum_vracanja) {
-            throw new \Exception('Ovo zadužavanje je već vraćeno.');
+            throw new PoslovnaGreska('Ovo zadužavanje je već vraćeno.');
         }
 
         $primerak = $zaduzivanje->primerak;
         if (!$primerak) {
-            throw new \Exception('Primerak nije pronađen.');
+            throw new PoslovnaGreska('Primerak nije pronađen.');
         }
 
         DB::transaction(function () use ($zaduzivanje, $primerak) {

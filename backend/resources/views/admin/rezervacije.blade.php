@@ -925,7 +925,7 @@ async function cleanupRezervacije() {
         // Proveri HTTP status kod
         if (!response.ok) {
             resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška ${response.status}:</strong> ${data.message || 'Nepoznata greška'}
+                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška ${response.status}:</strong> ${escapeHtml(data.message || 'Nepoznata greška')}
                 <br><small>Ako kaže da morate biti prijavljeni, osvežite stranicu (F5) i pokušajte ponovo.</small>
             </div>`;
             return;
@@ -933,12 +933,12 @@ async function cleanupRezervacije() {
         
         if (data.success) {
             let html = `<div class="maintenance-poruka maintenance-poruka--uspeh">
-                <strong><i class="fa-solid fa-check-circle"></i> ${data.message}</strong><br>`;
+                <strong><i class="fa-solid fa-check-circle"></i> ${escapeHtml(data.message)}</strong><br>`;
             
             if (data.ocisceni.length > 0) {
                 html += '<br><strong>Očišćeni primerci:</strong><ul style="margin: 0.5rem 0;">';
                 data.ocisceni.forEach(p => {
-                    html += `<li>${p.knjiga} - Inv. br: ${p.inventarski_broj}</li>`;
+                    html += `<li>${escapeHtml(p.knjiga)} - Inv. br: ${escapeHtml(p.inventarski_broj)}</li>`;
                 });
                 html += '</ul>';
             }
@@ -946,7 +946,7 @@ async function cleanupRezervacije() {
             if (data.preskoceni.length > 0) {
                 html += '<br><strong>Preskočeni (imaju aktivnu rezervaciju):</strong><ul style="margin: 0.5rem 0;">';
                 data.preskoceni.forEach(p => {
-                    html += `<li>${p.knjiga} - Inv. br: ${p.inventarski_broj} (Rez. ID: ${p.rezervacija_id})</li>`;
+                    html += `<li>${escapeHtml(p.knjiga)} - Inv. br: ${escapeHtml(p.inventarski_broj)} (Rez. ID: ${escapeHtml(p.rezervacija_id)})</li>`;
                 });
                 html += '</ul>';
             }
@@ -955,12 +955,12 @@ async function cleanupRezervacije() {
             resultDiv.innerHTML = html;
         } else {
             resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${data.message}
+                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${escapeHtml(data.message)}
             </div>`;
         }
     } catch (error) {
         resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-            <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${error.message}
+            <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${escapeHtml(error.message)}
         </div>`;
     }
 }
@@ -985,7 +985,7 @@ async function cleanupIstekle() {
         // Proveri HTTP status kod
         if (!response.ok) {
             resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška ${response.status}:</strong> ${data.message || 'Nepoznata greška'}
+                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška ${response.status}:</strong> ${escapeHtml(data.message || 'Nepoznata greška')}
                 <br><small>Ako kaže da morate biti prijavljeni, osvežite stranicu (F5) i pokušajte ponovo.</small>
             </div>`;
             return;
@@ -993,12 +993,12 @@ async function cleanupIstekle() {
         
         if (data.success) {
             let html = `<div class="maintenance-poruka maintenance-poruka--upozorenje">
-                <strong><i class="fa-solid fa-check-circle"></i> ${data.message}</strong><br>`;
+                <strong><i class="fa-solid fa-check-circle"></i> ${escapeHtml(data.message)}</strong><br>`;
             
             if (data.ociscene.length > 0) {
                 html += '<br><strong>Istekle rezervacije:</strong><ul style="margin: 0.5rem 0;">';
                 data.ociscene.forEach(r => {
-                    html += `<li>${r.knjiga} - ${r.korisnik} (Rok: ${r.rok_preuzimanja})</li>`;
+                    html += `<li>${escapeHtml(r.knjiga)} - ${escapeHtml(r.korisnik)} (Rok: ${escapeHtml(r.rok_preuzimanja)})</li>`;
                 });
                 html += '</ul>';
             } else {
@@ -1016,12 +1016,12 @@ async function cleanupIstekle() {
             }
         } else {
             resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${data.message}
+                <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${escapeHtml(data.message)}
             </div>`;
         }
     } catch (error) {
         resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-            <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${error.message}
+            <strong><i class="fa-solid fa-exclamation-triangle"></i> Greška:</strong> ${escapeHtml(error.message)}
         </div>`;
     }
 }

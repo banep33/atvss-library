@@ -9,6 +9,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -88,6 +89,20 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // API uvek odgovara JSON-om. fetch() ne šalje `Accept: application/json`,
+        // pa je neuspela validacija ranije vraćala preusmeravanje na HTML i
+        // korisnik umesto razloga dobijao samo opštu grešku.
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson()
+        );
+
+        // Podrazumevana poruka 404 greške otkriva naziv klase modela.
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) {
+            return $request->is('api/*')
+                ? response()->json(['success' => false, 'message' => 'Traženi podatak ne postoji.'], 404)
+                : null;
+        });
+
         // Neulogovan korisnik na zaštićenoj ruti (ugrađeni 'auth' middleware
         // baca AuthenticationException): API dobija JSON 401 — i kada fetch
         // ne šalje Accept header — a stranice redirect na login. redirect()

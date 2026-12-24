@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\{Zaduzivanje, PrimerakKnjige, User};
 use App\Services\ZaduzivanjeService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class ZaduzivanjeController extends Controller
 {
@@ -44,19 +43,6 @@ class ZaduzivanjeController extends Controller
         ]);
 
         try {
-
-            // Proveri da li korisnik vec ima aktivno zaduzenje
-            $aktivnoZaduzenje = Zaduzivanje::where('user_id', $data['clan_id'])
-               ->whereNull('datum_vracanja')
-               ->first();
-
-            if ($aktivnoZaduzenje) {
-               return response()->json([
-                   'success' => false,
-                   'message' => 'Korisnik već ima zaduženu knjigu. Mora je vratiti pre novog zaduženja.',
-                ], 422);
-           }
-
             $this->zaduzivanjeService->zaduzi(
                 $data['clan_id'],
                 $data['primerak_id'],
@@ -75,19 +61,16 @@ class ZaduzivanjeController extends Controller
             ], 201);
 
         } catch (\Exception $e) {
-            Log::error('Greška pri direktnom zaduženju:', ['message' => $e->getMessage()]);
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 500);
+            return $this->neuspeh($e, 'direktno zaduženje');
         }
     }
 
     // PATCH /zaduzivanja/{id}/vrati
     public function vrati($id)
     {
+        $zaduzivanje = Zaduzivanje::with(['user', 'primerak.knjiga'])->findOrFail($id);
+
         try {
-            $zaduzivanje = Zaduzivanje::with(['user', 'primerak.knjiga'])->findOrFail($id);
             $naziv = $zaduzivanje->primerak?->knjiga?->naziv_knjige;   // pre vraćanja
             $this->zaduzivanjeService->vrati($zaduzivanje);
 
@@ -99,11 +82,7 @@ class ZaduzivanjeController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            Log::error('Greška pri vraćanju zaduženja:', ['message' => $e->getMessage()]);
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 500);
+            return $this->neuspeh($e, 'vraćanje zaduženja');
         }
     }
     

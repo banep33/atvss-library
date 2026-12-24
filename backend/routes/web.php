@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Models\{Knjiga, User, PredlogKnjige, Notifikacija};
+use App\Models\Knjiga;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -22,13 +22,20 @@ Route::get('/storage/{path}', function ($path) {
     // Regex rute dozvoljava tačke, pa bi ".." omogućio izlazak iz storage
     // foldera (path traversal) — takve putanje se odmah odbijaju
     if (str_contains($path, '..') || !Storage::disk('public')->exists($path)) {
-        return response()->file(public_path('images/default.jpg')); // Fallback na default sliku
+        return response()->file(public_path('images/default.png')); // Fallback na default sliku
     }
     
     $file = Storage::disk('public')->get($path);
     $mimeType = Storage::disk('public')->mimeType($path);
     
-    return response($file, 200)->header('Content-Type', $mimeType ?? 'application/octet-stream');
+    // U pregledaču se otvaraju samo slike. HTML ili SVG bi sa ovog domena mogao
+    // da izvrši skriptu, pa se sve ostalo nudi isključivo za preuzimanje.
+    $slike = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    if (!in_array($mimeType, $slike, true)) {
+        return Storage::disk('public')->download($path);
+    }
+
+    return response($file, 200)->header('Content-Type', $mimeType);
 })->where('path', '[a-zA-Z0-9_\-\.\/]+');
 
 // ============================================
@@ -68,8 +75,7 @@ Route::get('/knjige/{id}', function ($id) {
 // (view koristi $user samo unutar @if($user), pa null prolazi bezbedno).
 Route::get('/info', function () {
     $user = auth()->user();
-    $predlozi = PredlogKnjige::with('user')->latest()->paginate(10);
-    return view('info.index', compact('user', 'predlozi'));
+    return view('info.index', compact('user'));
 });
 
 // ============================================
@@ -95,13 +101,11 @@ Route::middleware(['auth'])->group(function () {
     // zaduzene knjige clana
     Route::get('/zaduzene', [ZaduzivanjeController::class, 'mojeZaduzene'])->name('zaduzene.index');
 
-    // bibliotekar - inventarna knjiga
-    Route::get('/admin/inventarna-knjiga', [KnjigaController::class, 'inventarnaKnjiga']);
-
 });
 
 // bibliotekar rute
 Route::middleware(['bibliotekar'])->group(function () {
+    Route::get('/admin/inventarna-knjiga',      [KnjigaController::class, 'inventarnaKnjiga']);
     Route::get('/admin/rezervacije',            [AdminController::class, 'rezervacije']);
     Route::get('/admin/clanovi',                [ClanController::class, 'index']);
     Route::get('/admin/zanrovi',                [ZanrController::class, 'index']);

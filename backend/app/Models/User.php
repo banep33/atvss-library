@@ -24,6 +24,7 @@ class User extends Authenticatable
 
     protected $hidden = [
         'password',
+        'remember_token',
     ];
 
     protected $casts = [
@@ -47,6 +48,6 @@ class User extends Authenticatable
 
     public function zaduzivanja()
     {
-        return $this->hasMany(Zaduzivanje::class, 'clan_id');
+        return $this->hasMany(Zaduzivanje::class, 'user_id');
     }
 }

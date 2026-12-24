@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\PoslovnaGreska;
 use App\Models\{Rezervacija, PrimerakKnjige, Zaduzivanje};
 use Illuminate\Support\Facades\DB;
 use App\Enums\RezervacijaStatus;
@@ -23,7 +24,32 @@ class RezervacijaService
         private FeaturedKnjigeService $featured  // DODATO
     ) {}
 
+    /**
+     * Ponovo učitava rezervaciju UNUTAR transakcije i proverava da li joj je
+     * status još uvek dozvoljen za traženu radnju. Dva brza klika (ili dva
+     * bibliotekara) inače bi istu rezervaciju obradila dvaput.
+     */
+    private function osveziIProveri(Rezervacija $rezervacija, array $dozvoljeni, string $radnja): void
+    {
+        $status = Rezervacija::whereKey($rezervacija->id)->lockForUpdate()->first()?->status;
+
+        if (!in_array($status, $dozvoljeni, true)) {
+            throw new PoslovnaGreska(
+                "Rezervacija se ne može {$radnja}, jer joj je status „" . ($status?->label() ?? 'obrisana') . '“.'
+            );
+        }
+
+        $rezervacija->refresh();
+    }
+
     public function kreiraj(int $userId, int $knjigaId): Rezervacija
+    {
+        // Provere i upis su u istoj transakciji, da dva istovremena zahteva ne
+        // bi oba prošla proveru „nema aktivne rezervacije".
+        return DB::transaction(fn () => $this->proveriIKreiraj($userId, $knjigaId), 3);
+    }
+
+    private function proveriIKreiraj(int $userId, int $knjigaId): Rezervacija
     {
         $postojeca = Rezervacija::where('user_id', $userId)
             ->where('knjiga_id', $knjigaId)
@@ -31,7 +57,7 @@ class RezervacijaService
             ->first();
 
         if ($postojeca) {
-            throw new \Exception('Već imate aktivnu rezervaciju za ovu knjigu.');
+            throw new PoslovnaGreska('Već imate aktivnu rezervaciju za ovu knjigu.');
         }
 
         // provera aktivnog zaduzenja
@@ -40,7 +66,7 @@ class RezervacijaService
             ->exists();
 
         if ($aktivnoZaduzenje) {
-            throw new \Exception('Ne možete rezervisati knjigu dok ne vratite trenutno zaduženu knjigu.');
+            throw new PoslovnaGreska('Ne možete rezervisati knjigu dok ne vratite trenutno zaduženu knjigu.');
         }
 
         // Provera aktivne rezervacije za BILO KOJU knjigu
@@ -49,7 +75,7 @@ class RezervacijaService
             ->exists();
 
         if ($aktivnaRezervacija) {
-            throw new \Exception('Ne možete rezervisati više od jedne knjige istovremeno.');
+            throw new PoslovnaGreska('Ne možete rezervisati više od jedne knjige istovremeno.');
         }
 
         $rezervacija = Rezervacija::create([
@@ -68,6 +94,8 @@ class RezervacijaService
     public function odobri(Rezervacija $rezervacija): void
     {
         DB::transaction(function () use ($rezervacija) {
+        $this->osveziIProveri($rezervacija, [RezervacijaStatus::NaCekanju], 'odobriti');
+
         // 1. Zaključaj slobodan primerak za ovu knjgu – niko drugi ne može
         // da pročita/izmeni ovaj red dok transakcija ne završi
         $primerak = PrimerakKnjige::where('knjiga_id', $rezervacija->knjiga_id)
@@ -79,7 +107,7 @@ class RezervacijaService
         // 2. Ako nema slobodnog primerka, odmah bacamo izuzetak
         // pre nego što išta promenimo
         if (!$primerak) {
-            throw new \Exception('Nema slobodnih primeraka za ovu knjigu. Rezervacija ne može biti odobrena.');
+            throw new PoslovnaGreska('Nema slobodnih primeraka za ovu knjigu. Rezervacija ne može biti odobrena.');
         }
 
         // 3. Tek sada menjamo status rezervacije. Rok isteka se računa IZ
@@ -114,6 +142,12 @@ class RezervacijaService
     public function odbij(Rezervacija $rezervacija): void
     {
         DB::transaction(function () use ($rezervacija) {
+            $this->osveziIProveri(
+                $rezervacija,
+                [RezervacijaStatus::NaCekanju, RezervacijaStatus::Odobrena],
+                'odbiti'
+            );
+
             if ($rezervacija->status === RezervacijaStatus::Odobrena && $rezervacija->primerak_id) {
                 DB::table('primerci_knjiga')
                     ->where('id', $rezervacija->primerak_id)  // ← direktno po ID-u
@@ -140,9 +174,36 @@ class RezervacijaService
         });
     }
 
-    public function zaduzi(Rezervacija $rezervacija, $primerak, int $dana): void
+    public function zaduzi(Rezervacija $rezervacija, int $dana): void
     {
-    DB::transaction(function () use ($rezervacija, $primerak, $dana) {
+    DB::transaction(function () use ($rezervacija, $dana) {
+        $this->osveziIProveri(
+            $rezervacija,
+            [RezervacijaStatus::NaCekanju, RezervacijaStatus::Odobrena],
+            'zadužiti'
+        );
+
+        if (Zaduzivanje::where('user_id', $rezervacija->user_id)->whereNull('datum_vracanja')->exists()) {
+            throw new PoslovnaGreska('Korisnik već ima zaduženu knjigu. Mora je vratiti pre novog zaduženja.');
+        }
+
+        // Odobrena rezervacija ima SVOJ primerak. Ranije se uzimao prvi slobodan
+        // ILI rezervisan, pa je član mogao da dobije primerak čuvan za drugoga.
+        $primerak = PrimerakKnjige::where('knjiga_id', $rezervacija->knjiga_id)
+            ->whereDoesntHave('aktivnoZaduzivanje')
+            ->when(
+                $rezervacija->status === RezervacijaStatus::Odobrena && $rezervacija->primerak_id,
+                fn ($q) => $q->whereKey($rezervacija->primerak_id)
+                    ->whereIn('status', [PrimerakStatus::Rezervisana, PrimerakStatus::Slobodna]),
+                fn ($q) => $q->where('status', PrimerakStatus::Slobodna),
+            )
+            ->lockForUpdate()
+            ->first();
+
+        if (!$primerak) {
+            throw new PoslovnaGreska('Nema slobodnih primeraka za ovu knjigu');
+        }
+
         DB::table('rezervacije')->where('id', $rezervacija->id)->update([
             'primerak_id'       => $primerak->id,
             'status' => RezervacijaStatus::Preuzeta,
@@ -171,9 +232,26 @@ class RezervacijaService
     });
 }
 
-public function vrati(Rezervacija $rezervacija, ?Zaduzivanje $zaduzivanje): void
+public function vrati(Rezervacija $rezervacija): void
     {
-    DB::transaction(function () use ($rezervacija, $zaduzivanje) {
+    DB::transaction(function () use ($rezervacija) {
+        $rezervacija->refresh();
+
+        if ($rezervacija->vracena) {
+            throw new PoslovnaGreska('Knjiga je već vraćena');
+        }
+        $this->osveziIProveri($rezervacija, [RezervacijaStatus::Preuzeta], 'vratiti');
+
+        if (!$rezervacija->primerak_id) {
+            throw new PoslovnaGreska('Rezervacija nema dodeljen primerak. Molimo kontaktirajte administratora.');
+        }
+
+        $zaduzivanje = Zaduzivanje::where('primerak_id', $rezervacija->primerak_id)
+            ->where('user_id', $rezervacija->user_id)
+            ->whereNull('datum_vracanja')
+            ->latest()
+            ->first();
+
         DB::table('zaduzivanja')
             ->where('primerak_id', $rezervacija->primerak_id)
             ->where('user_id', $rezervacija->user_id)

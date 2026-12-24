@@ -95,7 +95,7 @@ window.KnjigaForma = window.KnjigaForma || {};
                 label.innerHTML = `
                     <input type="checkbox" name="zanrovi[]" value="${zanr.id}"
                         ${oznaceni.some(z => z.id == zanr.id) ? 'checked' : ''}>
-                    ${zanr.naziv}
+                    ${escapeHtml(zanr.naziv)}
                 `;
                 container.appendChild(label);
             });

@@ -10,9 +10,12 @@ networks:
   internal:
     driver: bridge          # app <-> rag privatno, unutar ovog stacka
 
+# Dev stack: podrazumevane vrednosti (:dev).
+# Prod stack postavlja IMAGE_TAG=latest, APP_HOST=<produkcioni domen>
+# i ROUTER_NAME=atvss-library.
 services:
   app:
-    image: registry.example.com/atvss-library:dev
+    image: registry.example.com/atvss-library:${IMAGE_TAG:-dev}
     volumes:
       - storage_data:/var/www/html/storage/app
       - sqlite_data:/var/www/html/storage/database
@@ -26,8 +29,8 @@ services:
       - APP_ENV=$APP_ENV
       - APP_KEY=$APP_KEY
       - APP_DEBUG=$APP_DEBUG
-      - APP_URL=https://biblioteka.example.com
-      - ASSET_URL=https://biblioteka.example.com
+      - APP_URL=https://${APP_HOST:-biblioteka.example.com}
+      - ASSET_URL=https://${APP_HOST:-biblioteka.example.com}
       - LOG_CHANNEL=$LOG_CHANNEL
       - LOG_LEVEL=$LOG_LEVEL
       - DB_CONNECTION=sqlite
@@ -44,7 +47,11 @@ services:
       - PHP_OPCACHE_ENABLE=1
       - PHP_MEMORY_LIMIT=256M
       - PHP_MAX_EXECUTION_TIME=60
+      # Početni podaci se ne upisuju pri svakom startu. Prvi put ručno:
+      #   php artisan db:seed --force  (uz zadate SEED_* lozinke)
       - AUTORUN_LARAVEL_SEEDING=false
+      - SEED_ADMIN_LOZINKA=${SEED_ADMIN_LOZINKA:-}
+      - SEED_BIBLIOTEKAR_LOZINKA=${SEED_BIBLIOTEKAR_LOZINKA:-}
       # ── Chatbot: Ollama (deljeni stack) + RAG (ovaj stack) ──
       # Prazno/nepostavljeno = lokalni ollama kontejner na ai-net.
       # Za GPU box: u Portainer stack env postavi OLLAMA_URL=http://<IP-BOXA>:11434
@@ -79,14 +86,14 @@ services:
       - MAIL_PASSWORD=$MAIL_PASSWORD
     labels:
       - traefik.enable=true
-      - traefik.http.routers.atvss-library-dev.rule=Host(`biblioteka.example.com`)
-      - traefik.http.routers.atvss-library-dev.tls.certresolver=letsencrypt
-      - traefik.http.routers.atvss-library-dev.entrypoints=websecure
-      - traefik.http.services.atvss-library-dev.loadbalancer.server.port=8080
+      - traefik.http.routers.${ROUTER_NAME:-atvss-library-dev}.rule=Host(`${APP_HOST:-biblioteka.example.com}`)
+      - traefik.http.routers.${ROUTER_NAME:-atvss-library-dev}.tls.certresolver=letsencrypt
+      - traefik.http.routers.${ROUTER_NAME:-atvss-library-dev}.entrypoints=websecure
+      - traefik.http.services.${ROUTER_NAME:-atvss-library-dev}.loadbalancer.server.port=8080
       # insecure
-      - traefik.http.routers.atvss-library-dev-insecure.rule=Host(`biblioteka.example.com`)
-      - traefik.http.routers.atvss-library-dev-insecure.middlewares=redirect-to-https@file
-      - traefik.http.routers.atvss-library-dev-insecure.entrypoints=web
+      - traefik.http.routers.${ROUTER_NAME:-atvss-library-dev}-insecure.rule=Host(`${APP_HOST:-biblioteka.example.com}`)
+      - traefik.http.routers.${ROUTER_NAME:-atvss-library-dev}-insecure.middlewares=redirect-to-https@file
+      - traefik.http.routers.${ROUTER_NAME:-atvss-library-dev}-insecure.entrypoints=web
 
   # ══════════════════════════════════════════════════════════════════════
   # SCHEDULER — zakazani poslovi (routes/console.php)
@@ -105,9 +112,13 @@ services:
   # Nije na `proxy` mrezi i nema Traefik oznake: niko spolja mu ne prilazi.
   # ══════════════════════════════════════════════════════════════════════
   scheduler:
-    image: registry.example.com/atvss-library:dev
+    image: registry.example.com/atvss-library:${IMAGE_TAG:-dev}
     restart: unless-stopped
     command: ["php", "/var/www/html/artisan", "schedule:work"]
+    healthcheck:
+      # Podrazumevani healthcheck image-a gadja nginx (8080), koji scheduler nema.
+      test: ["CMD", "healthcheck-schedule"]
+      start_period: 10s
     volumes:
       - storage_data:/var/www/html/storage/app
       - sqlite_data:/var/www/html/storage/database
@@ -117,7 +128,7 @@ services:
     environment: *app-env
 
   rag:
-    image: registry.example.com/atvss-library-rag:dev
+    image: registry.example.com/atvss-library-rag:${IMAGE_TAG:-dev}
     restart: unless-stopped
     networks:
       - ai-net                # do deljene Ollame (embedding)

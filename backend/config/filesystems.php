@@ -33,7 +33,7 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false, // aplikacija ne deli privatne fajlove, a ruta bi prekrila našu /storage
             'throw' => false,
             'report' => false,
         ],

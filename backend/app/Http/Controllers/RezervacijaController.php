@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{Rezervacija, Zaduzivanje, User};
+use App\Models\{Rezervacija, Zaduzivanje};
 use App\Services\RezervacijaService;
 use App\Enums\RezervacijaStatus;
 use App\Enums\PrimerakStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class RezervacijaController extends Controller
 {
@@ -20,27 +19,28 @@ class RezervacijaController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'user_id'   => 'required|exists:users,id',
-            'knjiga_id' => 'required|exists:knjige,id',
+            'user_id'   => 'nullable|integer|exists:users,id',
+            'knjiga_id' => 'required|integer|exists:knjige,id',
         ]);
 
+        // Član rezerviše ISKLJUČIVO za sebe; `user_id` iz zahteva važi samo kada
+        // ga šalje bibliotekar ili admin. Inače bi svako mogao da rezerviše (i
+        // time blokira) nalog drugog člana.
+        $korisnik = $request->user();
+        $userId   = $korisnik->isAdminOrBibliotekar()
+            ? (int) ($data['user_id'] ?? $korisnik->id)
+            : $korisnik->id;
+
         try {
-            $rezervacija = $this->rezervacijaService->kreiraj(
-                $data['user_id'],
-                $data['knjiga_id']
-            );
+            $rezervacija = $this->rezervacijaService->kreiraj($userId, (int) $data['knjiga_id']);
 
             return response()->json([
                 'success' => true,
                 'message' => 'Rezervacija poslata. Čekajte odobrenje bibliotekara.',
                 'data'    => $rezervacija,
             ], 201);
-
         } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
+            return $this->neuspeh($e, 'kreiranje rezervacije');
         }
     }
 
@@ -64,8 +64,9 @@ class RezervacijaController extends Controller
     // PATCH /rezervacije/{id}/odobri
     public function odobri($id)
     {
+        $rezervacija = Rezervacija::with(['knjiga', 'user'])->findOrFail($id);
+
         try {
-            $rezervacija = Rezervacija::with(['knjiga', 'user'])->findOrFail($id);
             $this->rezervacijaService->odobri($rezervacija);
 
             return response()->json([
@@ -73,21 +74,17 @@ class RezervacijaController extends Controller
                 'message' => "Rezervacija knjige „{$rezervacija->knjiga?->naziv_knjige}“ "
                              . "za {$rezervacija->user?->ime} {$rezervacija->user?->prezime} je odobrena.",
             ]);
-
         } catch (\Exception $e) {
-            Log::error('Greška pri odobravanju:', ['message' => $e->getMessage()]);
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
+            return $this->neuspeh($e, 'odobravanje rezervacije');
         }
     }
 
     // PATCH /rezervacije/{id}/odbij
     public function odbij($id)
     {
+        $rezervacija = Rezervacija::with(['knjiga', 'user'])->findOrFail($id);
+
         try {
-            $rezervacija = Rezervacija::with(['knjiga', 'user'])->findOrFail($id);
             $this->rezervacijaService->odbij($rezervacija);
 
             return response()->json([
@@ -95,91 +92,39 @@ class RezervacijaController extends Controller
                 'message' => "Rezervacija knjige „{$rezervacija->knjiga?->naziv_knjige}“ "
                              . "je odbijena i korisnik je obavešten.",
             ]);
-
         } catch (\Exception $e) {
-            Log::error('Greška pri odbijanju rezervacije:', ['message' => $e->getMessage()]);
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 500);
+            return $this->neuspeh($e, 'odbijanje rezervacije');
         }
     }
 
     // PATCH /rezervacije/{id}/zaduzi
     public function zaduzi(Request $request, $id)
     {
+        $data = $request->validate([
+            'dana_zaduzenja' => 'nullable|integer|min:1|max:90',
+        ]);
+        $rezervacija = Rezervacija::findOrFail($id);
+
         try {
-            $validated = $request->validate([
-                'dana_zaduzenja' => 'nullable|integer|min:1|max:90',
-            ]);
-            $dana = $validated['dana_zaduzenja'] ?? 14;
-
-            $rezervacija = Rezervacija::with('knjiga')->findOrFail($id);
-
-            if ($rezervacija->status === RezervacijaStatus::Preuzeta) {
-                return response()->json(['success' => false, 'message' => 'Knjiga je već zadužena']);
-            }
-            if ($rezervacija->status === RezervacijaStatus::Odbijena) {
-                return response()->json(['success' => false, 'message' => 'Rezervacija je odbijena']);
-            }
-
-            $primerak = $rezervacija->knjiga->primerci()
-                ->whereIn('status', [PrimerakStatus::Slobodna, PrimerakStatus::Rezervisana])
-                ->whereDoesntHave('aktivnoZaduzivanje')
-                ->first();
-
-            if (!$primerak) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Nema slobodnih primeraka za ovu knjigu',
-                ]);
-            }
-
-            $this->rezervacijaService->zaduzi($rezervacija, $primerak, $dana);
+            $this->rezervacijaService->zaduzi($rezervacija, (int) ($data['dana_zaduzenja'] ?? 14));
 
             return response()->json(['success' => true, 'message' => 'Knjiga uspešno zadužena']);
-
         } catch (\Exception $e) {
-            Log::error('Greška pri zaduženju:', ['message' => $e->getMessage(), 'line' => $e->getLine()]);
-            return response()->json(['success' => false, 'message' => 'Greška: ' . $e->getMessage()]);
+            return $this->neuspeh($e, 'zaduženje rezervacije');
         }
     }
 
     // PATCH /rezervacije/{id}/vrati
     public function vrati($id)
     {
+        $rezervacija = Rezervacija::findOrFail($id);
+
         try {
-            $rezervacija = Rezervacija::findOrFail($id);
-
-            if ($rezervacija->vracena) {
-                return response()->json(['success' => false, 'message' => 'Knjiga je već vraćena']);
-            }
-
-            if (!$rezervacija->primerak_id) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Rezervacija nema dodeljen primerak. Molimo kontaktirajte administratora.',
-                ]);
-            }
-
-            $zaduzivanje = Zaduzivanje::where('primerak_id', $rezervacija->primerak_id)
-                ->where('user_id', $rezervacija->user_id)
-                ->whereNull('datum_vracanja')
-                ->latest()
-                ->first();
-
-            $this->rezervacijaService->vrati($rezervacija, $zaduzivanje);
-
-            Log::info('Knjiga uspešno vraćena:', [
-                'rezervacija_id' => $id,
-                'primerak_id'    => $rezervacija->primerak_id
-            ]);
+            $this->rezervacijaService->vrati($rezervacija);
 
             return response()->json(['success' => true, 'message' => 'Knjiga uspešno vraćena']);
-
         } catch (\Exception $e) {
-            Log::error('Greška pri vraćanju:', ['message' => $e->getMessage()]);
-            return response()->json(['success' => false, 'message' => 'Greška: ' . $e->getMessage()]);
+            return $this->neuspeh($e, 'vraćanje knjige');
         }
     }
 

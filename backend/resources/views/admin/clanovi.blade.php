@@ -57,7 +57,7 @@
                         <td><code>{{ $clan->broj_clanske_karte }}</code></td>
                         <td>{{ $clan->telefon ?? '/' }}</td>
                         <td>
-                            <button class="btn-edit-small" onclick="openEditClanModal({{ $clan->id }}, '{{ $clan->ime }}', '{{ $clan->prezime }}', '{{ $clan->email }}', '{{ $clan->telefon ?? '' }}')">
+                            <button class="btn-edit-small" onclick="openEditClanModal({{ $clan->id }}, @js($clan->ime), @js($clan->prezime), @js($clan->email), @js($clan->telefon ?? ''))">
                                  <i class="fa-solid fa-pen"></i> Izmeni
                             </button>
                             <button class="btn-delete-small" onclick="deleteClan({{ $clan->id }})">

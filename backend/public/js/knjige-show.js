@@ -79,7 +79,7 @@ async function loadPrimerci() {
                 }
 
                 div.innerHTML = `
-                    <div><strong>Inventarski broj: ${p.inventarski_broj}</strong></div>
+                    <div><strong>Inventarski broj: ${escapeHtml(p.inventarski_broj)}</strong></div>
                     <div><span class="${statusClass}">${statusText}</span></div>
                 `;
                 container.appendChild(div);
@@ -572,8 +572,8 @@ async function loadZaduzivanja() {
             div.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: start;">
                     <div>
-                        <strong>${z.clan?.ime || 'Nepoznato'} ${z.clan?.prezime || ''}</strong><br>
-                        <small>Primerak: ${z.primerak?.inventarski_broj || 'N/A'}</small><br>
+                        <strong>${escapeHtml(z.user?.ime || 'Nepoznato')} ${escapeHtml(z.user?.prezime || '')}</strong><br>
+                        <small>Primerak: ${escapeHtml(z.primerak?.inventarski_broj || 'N/A')}</small><br>
                         <small>Rok vraćanja: <span style="color: ${statusColor};">${new Date(z.rok_vracanja).toLocaleDateString('sr-RS')}</span></small>
                     </div>
                     <button class="action-btn" onclick="returnPrimerak(${z.id})" style="background-color: #ff9800; padding: 6px 10px; font-size: 12px;">
@@ -688,16 +688,18 @@ async function loadRezervacije() {
             div.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: start;">
                     <div>
-                        <strong>${r.user?.ime || 'Nepoznato'} ${r.user?.prezime || ''}</strong><br>
-                        <small>Broj karte: ${r.user?.broj_clanske_karte || 'N/A'}</small><br>
+                        <strong>${escapeHtml(r.user?.ime || 'Nepoznato')} ${escapeHtml(r.user?.prezime || '')}</strong><br>
+                        <small>Broj karte: ${escapeHtml(r.user?.broj_clanske_karte || 'N/A')}</small><br>
                         <small>Status: ${statusBadge}</small><br>
                         <small>Rezervisano: ${new Date(r.datum_rezervacije).toLocaleDateString('sr-RS')}</small>
                     </div>
-                    <button class="action-btn" onclick="openOtkaziRezervacijuModal(${r.id}, '${r.user?.ime || ''} ${r.user?.prezime || ''}')" style="background-color: #ed8936; padding: 6px 10px; font-size: 12px;">
+                    <button class="action-btn" data-otkazi style="background-color: #ed8936; padding: 6px 10px; font-size: 12px;">
                         <i class="fas fa-xmark"></i> Otkaži
                     </button>
                 </div>
             `;
+            div.querySelector('[data-otkazi]').addEventListener('click', () =>
+                openOtkaziRezervacijuModal(r.id, `${r.user?.ime || ''} ${r.user?.prezime || ''}`));
             container.appendChild(div);
         });
     } catch (error) {

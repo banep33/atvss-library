@@ -71,6 +71,7 @@ U `.env` podesiti najmanje:
 
 - `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://<domen>`
 - `DB_DATABASE` — apsolutna putanja do `database/database.sqlite`
+- `SEED_ADMIN_LOZINKA`, `SEED_BIBLIOTEKAR_LOZINKA` — lozinke početnih naloga (bez njih se ne prave)
 - podatke za slanje pošte (`MAIL_*`)
 - `OLLAMA_URL`, `RAG_SERVICE_URL`, `RAG_SERVICE_KEY` — ako se koristi AI asistent
 

@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Enums\PrimerakStatus;
+use App\Enums\RezervacijaStatus;
+use App\Models\PrimerakKnjige;
 use App\Models\User;
 use App\Support\PasswordPolicy;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class ClanController extends Controller
@@ -164,7 +168,27 @@ class ClanController extends Controller
             return response()->json(['success' => false, 'message' => 'Možete obrisati samo članove.'], 422);
         }
 
-        $user->delete();
+        // Brisanje člana kaskadno briše i njegova zaduženja i rezervacije, pa bi
+        // se izgubio trag o knjizi koja je još kod njega.
+        if ($user->zaduzivanja()->whereNull('datum_vracanja')->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ne možete obrisati člana dok ne vrati zaduženu knjigu.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($user) {
+            $cuvani = $user->rezervacije()
+                ->where('status', RezervacijaStatus::Odobrena)
+                ->whereNotNull('primerak_id')
+                ->pluck('primerak_id');
+
+            PrimerakKnjige::whereIn('id', $cuvani)
+                ->where('status', PrimerakStatus::Rezervisana)
+                ->update(['status' => PrimerakStatus::Slobodna]);
+
+            $user->delete();
+        });
 
         return response()->json(['success' => true, 'message' => 'Član obrisan']);
     }

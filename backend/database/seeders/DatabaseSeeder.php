@@ -11,7 +11,12 @@ class DatabaseSeeder extends Seeder
         $this->call([
             ZanroviSeeder::class,
             UserSeeder::class,
-            KnjigaSeeder::class,
         ]);
+
+        // Demo knjige samo u lokalnom razvoju — na serveru bi se pri svakom
+        // pokretanju vraćale u pravi katalog i posle brisanja.
+        if (app()->environment(['local', 'testing'])) {
+            $this->call(KnjigaSeeder::class);
+        }
     }
 }

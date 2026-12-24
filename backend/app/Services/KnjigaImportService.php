@@ -34,7 +34,7 @@ class KnjigaImportService
 
     private function uveziRedove(string $putanja): array
     {
-        $spreadsheet = IOFactory::load($putanja);
+        $spreadsheet = IOFactory::load($putanja, 0, [IOFactory::READER_XLSX, IOFactory::READER_XLS]);
         $rows = $spreadsheet->getActiveSheet()->toArray();
 
         $rezultat = ['knjige' => 0, 'primerci' => 0, 'greske' => []];
@@ -158,7 +158,8 @@ class KnjigaImportService
 
             } catch (\Exception $e) {
                 Log::error("Red {$redBroj}: greška → " . $e->getMessage());
-                $rezultat['greske'][] = "Red {$redBroj}: " . $e->getMessage();
+                // Tekst izuzetka (SQL, nazivi tabela) ostaje u logu.
+                $rezultat['greske'][] = "Red {$redBroj}: podaci nisu ispravni — red nije uvezen";
             }
         }
 

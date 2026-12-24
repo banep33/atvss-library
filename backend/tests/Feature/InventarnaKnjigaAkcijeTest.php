@@ -88,21 +88,13 @@ class InventarnaKnjigaAkcijeTest extends TestCase
     }
 
     /** @test */
-    public function clan_vidi_samo_ikonicu_za_pregled(): void
+    public function clan_ne_moze_da_otvori_inventarnu_knjigu(): void
     {
-        $clan = $this->korisnik('clan');
-        $k = $this->knjiga();
+        $this->knjiga();
 
-        $r = $this->actingAs($clan)->get('/admin/inventarna-knjiga');
-        $r->assertOk();
-
-        $r->assertSee('fa-eye', false);
-        $r->assertDontSee('openEditModal(', false);
-        $r->assertDontSee('obrisiKnjigu(', false);
-        // Natpis dugmeta se pominje i u komentaru unutar <style>, pa se
-        // odsustvo proverava preko markupa, a ne preko teksta.
-        $r->assertDontSee('openAddModal()', false);
-        $r->assertDontSee('id="bookModal"', false);
+        $this->actingAs($this->korisnik('clan'))
+            ->get('/admin/inventarna-knjiga')
+            ->assertRedirect('/');
     }
 
     /** @test */

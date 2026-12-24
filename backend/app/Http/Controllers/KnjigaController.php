@@ -1,7 +1,8 @@
 <?php
 
 namespace App\Http\Controllers;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Validation\ValidationException;
 use App\Models\PrimerakKnjige;
 use App\Models\Knjiga;
 use App\Models\User;
@@ -20,11 +21,11 @@ class KnjigaController extends Controller
     // GET /knjige - lista knjiga sa pretragom i paginacijom
     public function index(Request $request)
 {
-    $search          = $request->get('search', '');
-    $autor           = $request->get('autor', '');
-    $zanr            = $request->get('zanr', '');
-    $sort            = $request->get('sort');
-    $dir             = $request->get('dir', 'asc');
+    $search          = $this->tekst($request, 'search');
+    $autor           = $this->tekst($request, 'autor');
+    $zanr            = $this->tekst($request, 'zanr');
+    $sort            = $this->tekst($request, 'sort');
+    $dir             = $this->tekst($request, 'dir', 'asc');
     $includeFeatured = $request->boolean('include_featured');
 
     if (!in_array($dir, ['asc', 'desc'])) {
@@ -86,7 +87,7 @@ class KnjigaController extends Controller
     // knjigama") traže veliki broj da bi pretražili CEO katalog — bez ovoga je
     // paginate uvek vraćao samo 12, pa pretraga u modalu nije videla ostale knjige
     // (naročito uočljivo posle uvoza iz Excel-a). Ograničeno na 5000 da se ne preoptereti.
-    $perPage = (int) $request->get('per_page', 12);
+    $perPage = (int) $this->tekst($request, 'per_page', '12');
     $perPage = max(1, min($perPage, 5000));
 
     $result = $query->paginate($perPage);
@@ -125,7 +126,8 @@ class KnjigaController extends Controller
             'opis'                    => $knjiga->opis,
             'slika'                   => $knjiga->slika,
             'je_eknjiga'              => $knjiga->je_eknjiga,
-            'eknjiga_link'            => $knjiga->eknjiga_link,
+            // Link e-knjige je samo za prijavljene (isto kao na stranici knjige).
+            'eknjiga_link'            => auth()->check() ? $knjiga->eknjiga_link : null,
             'primerci'                => $knjiga->primerci->map(fn($p) => [
                 'id'                => $p->id,
                 'inventarski_broj'  => $p->inventarski_broj,
@@ -157,10 +159,28 @@ class KnjigaController extends Controller
             // Bez SVG-a: SVG može da nosi <script> (stored XSS)
             'slika'                  => 'nullable|image|mimes:jpeg,jpg,png,webp,gif|max:2048',
             'je_eknjiga'             => 'nullable|boolean',
-            'eknjiga_link'           => 'nullable|url',
+            'eknjiga_link'           => 'nullable|url:http,https',
             'zanrovi'                => 'nullable|array',
+            'zanrovi.*'              => 'integer|exists:zanrovi,id',
             'broj_primeraka' => 'nullable|integer|min:1|max:50',
         ]);
+
+        // Inventarski brojevi se računaju unapred: ako je neki zauzet, ne sme da
+        // ostane upisana knjiga bez primeraka.
+        $inventarski = [];
+        if (!($data['je_eknjiga'] ?? false)) {
+            $brojPrimeraka = (int) ($data['broj_primeraka'] ?? 1);
+            for ($i = 1; $i <= $brojPrimeraka; $i++) {
+                $inventarski[] = $data['in_broj'] . ($brojPrimeraka > 1 ? '-' . $i : '');
+            }
+
+            $zauzet = PrimerakKnjige::whereIn('inventarski_broj', $inventarski)->value('inventarski_broj');
+            if ($zauzet !== null) {
+                throw ValidationException::withMessages([
+                    'in_broj' => "Inventarski broj {$zauzet} već postoji.",
+                ]);
+            }
+        }
 
         if ($request->hasFile('slika')) {
             $file = $request->file('slika');
@@ -182,24 +202,15 @@ class KnjigaController extends Controller
             $knjiga->touch(); // pivot ne okida model evente → touch reindeksira sa žanrovima
         }
 
-        // DODAJ OVO
-        if (!($data['je_eknjiga'] ?? false)) {
-        $brojPrimeraka = (int) $request->input('broj_primeraka', 1);
-        $brojPrimeraka = max(1, min(50, $brojPrimeraka));
-
-        $maxInv = (int)(DB::table('primerci_knjiga')
-            ->max(DB::raw('CAST(inventarski_broj AS INTEGER)')) ?? 0);
-    
-        for ($i = 0; $i < $brojPrimeraka; $i++) {
-        PrimerakKnjige::create([
-            'knjiga_id'        => $knjiga->id,
-            'inventarski_broj' => $knjiga->in_broj . ($brojPrimeraka > 1 ? '-' . ($i + 1) : ''),
-            'signatura'        => $knjiga->signatura,
-            'status'           => 'slobodna',
-            'nacin_nabavke'    => $knjiga->nacin_nabavke,
-            'datum_unosa'      => now(),
-        ]);
-        }
+        foreach ($inventarski as $broj) {
+            PrimerakKnjige::create([
+                'knjiga_id'        => $knjiga->id,
+                'inventarski_broj' => $broj,
+                'signatura'        => $knjiga->signatura,
+                'status'           => 'slobodna',
+                'nacin_nabavke'    => $knjiga->nacin_nabavke,
+                'datum_unosa'      => now(),
+            ]);
         }
 
         return response()->json([
@@ -229,14 +240,13 @@ class KnjigaController extends Controller
             // Bez SVG-a: SVG može da nosi <script> (stored XSS)
             'slika'                  => 'nullable|image|mimes:jpeg,jpg,png,webp,gif|max:2048',
             'je_eknjiga'             => 'nullable|boolean',
-            'eknjiga_link'           => 'nullable|url',
+            'eknjiga_link'           => 'nullable|url:http,https',
             'zanrovi'                => 'nullable|array',
+            'zanrovi.*'              => 'integer|exists:zanrovi,id',
         ]);
 
         if ($request->hasFile('slika')) {
-            if ($knjiga->slika && file_exists(public_path($knjiga->slika))) {
-                unlink(public_path($knjiga->slika));
-            }
+            $staraSlika = $knjiga->slika;
             $file = $request->file('slika');
             // Isto kao u store(): ime generiše server, nikad klijent
             $filename = time() . '_' . bin2hex(random_bytes(8)) . '.' . $file->guessExtension();
@@ -249,6 +259,7 @@ class KnjigaController extends Controller
         }
 
         $knjiga->update($data); // RAG indeks se ažurira automatski (Knjiga::booted)
+        $this->obrisiSliku($staraSlika ?? null);
 
         if (isset($data['zanrovi'])) {
             $knjiga->zanrovi()->sync($data['zanrovi']);
@@ -292,12 +303,10 @@ class KnjigaController extends Controller
             ], 422);
         }
 
-        if ($knjiga->slika && file_exists(public_path($knjiga->slika))) {
-            unlink(public_path($knjiga->slika));
-        }
-
+        $slika = $knjiga->slika;
         $naziv = $knjiga->naziv_knjige;   // čita se PRE brisanja
         $knjiga->delete(); // RAG indeks se ažurira automatski (Knjiga::booted)
+        $this->obrisiSliku($slika);
 
         return response()->json([
             'success' => true,
@@ -306,15 +315,43 @@ class KnjigaController extends Controller
     }
 
 
+    /**
+     * Briše sliku korica sa diska, ali samo ako ju je otpremila aplikacija
+     * (time_nasumično.ext) i nijedna druga knjiga je ne koristi. Uvezene knjige
+     * dele images/default.png — ranije je brisanje jedne uklanjalo svima.
+     */
+    private function obrisiSliku(?string $slika): void
+    {
+        if (!$slika || !preg_match('#^images/\d+_[0-9a-f]{16}\.\w+$#', $slika)) {
+            return;
+        }
+        if (Knjiga::where('slika', $slika)->exists()) {
+            return;
+        }
+
+        File::delete(public_path($slika));
+    }
+
+    /** @return array<string, string> */
+    private function filteri(Request $request): array
+    {
+        $filteri = [];
+        foreach (['search', 'autor', 'zanr', 'sort', 'dir'] as $kljuc) {
+            $filteri[$kljuc] = $this->tekst($request, $kljuc);
+        }
+
+        return $filteri;
+    }
+
     public function najcitanije(Request $request)
     {
-        $filters = $request->only(['search', 'autor', 'zanr', 'sort', 'dir']);
+        $filters = $this->filteri($request);
         return response()->json($this->featuredService->getNajcitanije($filters));
     }
 
     public function najnovije(Request $request)
     {
-        $filters = $request->only(['search', 'autor', 'zanr', 'sort', 'dir']);
+        $filters = $this->filteri($request);
         return response()->json($this->featuredService->getNajnovije($filters));
     }
 

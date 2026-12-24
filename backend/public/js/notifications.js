@@ -11,6 +11,16 @@
 (function () {
     'use strict';
 
+    /* ---------------- BEZBEDAN ISPIS ----------------
+       Svaki podatak sa servera koji ulazi u HTML šablon (innerHTML) mora
+       kroz ovu funkciju; bez toga bi naziv knjige ili ime člana koji sadrži
+       oznake bio izvršen kao kod. */
+    window.escapeHtml = function (vrednost) {
+        return String(vrednost == null ? '' : vrednost).replace(/[&<>"']/g, function (z) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[z];
+        });
+    };
+
     /* ---------------- TOAST ---------------- */
     var ICONS = {
         success: '<i class="fa-solid fa-check"></i>',

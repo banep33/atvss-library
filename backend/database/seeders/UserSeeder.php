@@ -2,62 +2,70 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\User;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
+/**
+ * Početni nalozi.
+ *
+ * Lozinke zaposlenih se NE pišu u kod: čitaju se iz SEED_ADMIN_LOZINKA i
+ * SEED_BIBLIOTEKAR_LOZINKA. Samo u lokalnom razvoju i testovima važi poznata
+ * demo lozinka; van njih se nalog bez zadate lozinke ne pravi.
+ *
+ * Postojeći nalog se nikada ne menja (firstOrCreate) — seeder se na serveru
+ * može pokretati pri svakom startu, pa bi inače vraćao staru lozinku.
+ */
 class UserSeeder extends Seeder
 {
+    private const DEMO_LOZINKA = 'demo1234';
+
     public function run(): void
     {
-        // Admini
-        User::updateOrCreate(['email' => 'admin@example.com'], [
-            'ime'      => 'Admin',
-            'prezime'  => 'Demo',
-            'password' => Hash::make('demo1234'),
-            'role'     => 'admin',
-            'telefon'  => '+381600000000',
-            'adresa'   => 'Primer ulica 1, Niš',
-        ]);
+        $razvoj = app()->environment(['local', 'testing']);
 
-        User::updateOrCreate(['email' => 'admin2@example.com'], [
-            'ime'      => 'Admin',
-            'prezime'  => 'Demo Dva',
-            'password' => Hash::make('demo1234'),
-            'role'     => 'admin',
-            'telefon'  => '+381600000000',
-            'adresa'   => 'Primer ulica 1, Niš',
-        ]);
+        $zaposleni = [
+            ['admin@example.com', 'Admin', 'Demo', 'admin'],
+            ['admin2@example.com', 'Admin', 'Demo Dva', 'admin'],
+            ['radmila.zorkic@example.com', 'Radmila', 'Zorkić', 'bibliotekar'],
+        ];
 
-        // Bibliotekar 
-        User::updateOrCreate(['email' => 'radmila.zorkic@example.com'], [
-            'ime'      => 'Radmila',
-            'prezime'  => 'Zorkić',
-            'password' => Hash::make('demo1234'),
-            'role'     => 'bibliotekar',
-            'telefon'  => '+381600000000',
-            'adresa'   => 'Primer ulica 1, Niš',
-        ]);
+        foreach ($zaposleni as [$email, $ime, $prezime, $uloga]) {
+            $lozinka = config("nalozi.{$uloga}") ?: ($razvoj ? self::DEMO_LOZINKA : null);
 
-        // Članovi
-        User::firstOrCreate(['broj_clanske_karte' => 'CLAN-001'], [
-            'ime'               => 'Jovana',
-            'prezime'           => 'Jovanović',
-            'email'             => 'jovana@example.com',
-            'password'          => Hash::make('demo1234'),
-            'role'              => 'clan',
-            'telefon'           => '+381611234567',
-            'adresa'            => 'Vojvode Tankosića 5, Niš',
-        ]);
+            if (!$lozinka) {
+                if (!User::where('email', $email)->exists()) {
+                    $this->command?->warn("Nalog {$email} nije napravljen: lozinka nije zadata u okruženju.");
+                }
+                continue;
+            }
 
-        User::firstOrCreate(['broj_clanske_karte' => 'CLAN-002'], [
-            'ime'               => 'Stefan',
-            'prezime'           => 'Stefanović',
-            'email'             => 'stefan@example.com',
-            'password'          => Hash::make('demo1234'),
-            'role'              => 'clan',
-            'telefon'           => '+381621234567',
-            'adresa'            => 'Obrenovićeva 20, Niš',
-        ]);
+            User::firstOrCreate(['email' => $email], [
+                'ime'      => $ime,
+                'prezime'  => $prezime,
+                'password' => Hash::make($lozinka),
+                'role'     => $uloga,
+            ]);
+        }
+
+        if (!$razvoj) {
+            return;
+        }
+
+        // Izmišljeni članovi — samo za lokalni razvoj.
+        foreach ([
+            ['CLAN-001', 'Jovana', 'Jovanović', 'jovana@example.com'],
+            ['CLAN-002', 'Stefan', 'Stefanović', 'stefan@example.com'],
+        ] as [$karta, $ime, $prezime, $email]) {
+            User::firstOrCreate(['broj_clanske_karte' => $karta], [
+                'ime'      => $ime,
+                'prezime'  => $prezime,
+                'email'    => $email,
+                'password' => Hash::make(self::DEMO_LOZINKA),
+                'role'     => 'clan',
+                'telefon'  => '+381600000000',
+                'adresa'   => 'Primer ulica 1, Niš',
+            ]);
+        }
     }
 }

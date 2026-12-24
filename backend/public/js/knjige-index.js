@@ -129,7 +129,7 @@ function renderBookCard(knjiga) {
     const godina = knjiga.godina_izdavanja ?? 'n/a';
 
     const zanroviHTML = knjiga.zanrovi && knjiga.zanrovi.length > 0
-        ? knjiga.zanrovi.map(z => `<span class="zanr-tag">${z.naziv}</span>`).join('')
+        ? knjiga.zanrovi.map(z => `<span class="zanr-tag">${escapeHtml(z.naziv)}</span>`).join('')
         : '';
 
     let statusText = 'E-knjiga';
@@ -162,12 +162,12 @@ function renderBookCard(knjiga) {
                         ${statusText}
                     </span>` : ''}
                     ${(knjiga.je_najcitanija || knjiga.je_najnovija) ? `<div class="featured-badges">${badgesHTML}</div>` : ''}
-                    <img src="${knjiga.slika ? '/' + knjiga.slika : '/images/default.png'}" alt="${knjiga.naziv_knjige}">
+                    <img src="${escapeHtml(knjiga.slika ? '/' + knjiga.slika : '/images/default.png')}" alt="${escapeHtml(knjiga.naziv_knjige)}">
                 </div>
 
                 <div class="book-info">
-                    <h2>${knjiga.naziv_knjige}</h2>
-                    <p>${knjiga.autor} (${godina})</p>
+                    <h2>${escapeHtml(knjiga.naziv_knjige)}</h2>
+                    <p>${escapeHtml(knjiga.autor)} (${escapeHtml(godina)})</p>
                     ${zanroviHTML ? `<div class="zanrovi-tags">${zanroviHTML}</div>` : ''}
                 </div>
             </a>
@@ -223,11 +223,11 @@ function renderFeaturedCard(knjiga, opcije = {}) {
                     ${(jeUlogovan || knjiga.je_eknjiga) ? `<span class="book-status book-status--mala ${statusClass}">
                         ${statusText}
                     </span>` : ''}
-                    <img src="${slika}" alt="${knjiga.naziv_knjige}">
+                    <img src="${escapeHtml(slika)}" alt="${escapeHtml(knjiga.naziv_knjige)}">
                 </div>
                 <div class="featured-card-info">
-                    <h3>${knjiga.naziv_knjige}</h3>
-                    <p>${knjiga.autor} (${godina})</p>
+                    <h3>${escapeHtml(knjiga.naziv_knjige)}</h3>
+                    <p>${escapeHtml(knjiga.autor)} (${escapeHtml(godina)})</p>
                 </div>
             </a>
         </div>
@@ -406,10 +406,10 @@ async function renderNajnovijeListu(knjige) {
 
             return `
                 <div class="najnovije-row">
-                    <img src="${slika}" alt="${k.naziv_knjige}">
+                    <img src="${escapeHtml(slika)}" alt="${escapeHtml(k.naziv_knjige)}">
                     <div class="najnovije-row-info">
-                        <strong>${k.naziv_knjige}</strong>
-                        <span>${k.autor}</span>
+                        <strong>${escapeHtml(k.naziv_knjige)}</strong>
+                        <span>${escapeHtml(k.autor)}</span>
                     </div>
                     <button class="${dodata ? 'btn-ukloni' : 'btn-dodaj'}"
                             ${disabledDodaj ? 'disabled title="Maksimum 10 knjiga"' : ''}

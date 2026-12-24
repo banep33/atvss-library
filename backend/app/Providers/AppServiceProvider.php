@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +28,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Javni katalog: po nalogu za prijavljene, po IP adresi za goste.
+        RateLimiter::for('javno', fn (Request $request) => Limit::perMinute(300)
+            ->by($request->user()?->id ?: $request->ip()));
+
         // U produkciji svi generisani linkovi (redirekcije, asset URL-ovi,
         // form action) idu preko HTTPS-a. Uključuje se tek kad se na serveru
         // postavi FORCE_HTTPS=true — lokalni HTTP razvoj ostaje netaknut.

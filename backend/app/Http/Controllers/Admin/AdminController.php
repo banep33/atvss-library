@@ -14,6 +14,7 @@ use App\Enums\PrimerakStatus;
 use App\Services\KnjigaImportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\JsonResponse;
 
@@ -152,10 +153,7 @@ class AdminController extends Controller
                 'preskoceni' => $preskoceni,
             ]);
         } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Greška: ' . $e->getMessage(),
-            ], 500);
+            return $this->neuspeh($e, 'čišćenje rezervacija');
         }
     }
 
@@ -178,15 +176,18 @@ class AdminController extends Controller
                 'ociscene' => $ociscene,
             ]);
         } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Greška: ' . $e->getMessage(),
-            ], 500);
+            return $this->neuspeh($e, 'čišćenje rezervacija');
         }
     }
 
-    public function deleteAllKnjige()
+    public function deleteAllKnjige(Request $request)
     {
+        // Potvrda se proverava i na serveru: jedan slučajan poziv rute ne sme
+        // da obriše ceo fond.
+        $request->validate(['potvrda' => 'required|in:OBRIŠI SVE'], [
+            'potvrda.*' => 'Brisanje nije potvrđeno. Upišite OBRIŠI SVE.',
+        ]);
+
     try {
         DB::transaction(function () {
             DB::table('notifikacije')->delete();
@@ -201,6 +202,7 @@ class AdminController extends Controller
         // vektorski indeks da ne ostanu vektori obrisanih knjiga.
         app(\App\Services\Ai\VectorStore::class)
             ->reset(\App\Services\Ai\VectorStore::KNJIGE);
+        app(\App\Services\FeaturedKnjigeService::class)->clearCache();
 
         return response()->json([
             'success' => true,
@@ -208,10 +210,7 @@ class AdminController extends Controller
         ]);
 
     } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Greška pri brisanju: ' . $e->getMessage(),
-        ], 500);
+        return $this->neuspeh($e, 'brisanje svih knjiga');
     }
     }
 
@@ -231,6 +230,10 @@ class AdminController extends Controller
 
         try {
             $rezultat = $service->uvezi(Storage::path($putanja));
+        } catch (\PhpOffice\PhpSpreadsheet\Exception $e) {
+            Log::warning('Uvoz: fajl ne može da se pročita', ['izuzetak' => $e]);
+
+            return back()->withErrors(['fajl' => 'Fajl nije ispravan Excel dokument.']);
         } finally {
             Storage::delete($putanja);
         }

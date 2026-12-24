@@ -162,7 +162,6 @@ class PismoRevizijaTest extends TestCase
             ['clan',        $clan,        '/notifikacije/moja'],
             ['clan',        $clan,        '/zaduzene'],
             ['clan',        $clan,        '/knjige/' . $podaci['knjiga']->id],
-            ['clan',        $clan,        '/admin/inventarna-knjiga'],
             ['bibliotekar', $bibliotekar, '/admin/rezervacije'],
             ['bibliotekar', $bibliotekar, '/admin/clanovi'],
             ['bibliotekar', $bibliotekar, '/admin/zanrovi'],

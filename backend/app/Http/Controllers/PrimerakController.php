@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PrimerakStatus;
 use App\Models\PrimerakKnjige;
 use App\Models\Knjiga;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PrimerakController extends Controller
 {
@@ -21,7 +23,7 @@ class PrimerakController extends Controller
         }
 
         return response()->json([
-            'primerci' => $query->with(['knjiga', 'aktivnoZaduzivanje.clan'])->get()
+            'primerci' => $query->with(['knjiga', 'aktivnoZaduzivanje'])->get()
         ]);
     }
 
@@ -85,9 +87,22 @@ class PrimerakController extends Controller
     {
         $primerak = PrimerakKnjige::findOrFail($id);
 
+        // „Zadužena" i „rezervisana" nastaju isključivo kroz zaduženje, odnosno
+        // rezervaciju — ručna izmena bi razdvojila status od evidencije.
         $data = $request->validate([
-            'status' => 'required|in:slobodna,rezervisana,zaduzena',
+            'status' => ['required', Rule::in([
+                PrimerakStatus::Slobodna->value,
+                PrimerakStatus::Rashodovana->value,
+                PrimerakStatus::Citaonica->value,
+            ])],
         ]);
+
+        if ($primerak->isZaduzen() || $primerak->isRezervisan()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ne možete menjati status primerka koji je zadužen ili rezervisan.',
+            ], 422);
+        }
 
         $primerak->update($data);
 

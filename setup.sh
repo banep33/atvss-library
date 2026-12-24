@@ -38,7 +38,7 @@ echo -e "${BLUE}[3/7] Kreiranje .env fajla${NC}"
 if [ -f ".env" ]; then
     echo ".env vec postoji, preskacemo kopiranje."
 else
-    cp .env.example .env && echo ".env fajl kreiran!"
+    sed 's/^APP_ENV=.*/APP_ENV=local/' .env.example > .env && echo ".env fajl kreiran!"
 fi
 
 echo ""

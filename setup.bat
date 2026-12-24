@@ -55,6 +55,7 @@ if exist ".env" (
 ) else (
     if exist ".env.example" (
         copy .env.example .env
+        powershell -NoProfile -Command "$t=[IO.File]::ReadAllText('.env') -replace '(?m)^APP_ENV=\w+','APP_ENV=local'; [IO.File]::WriteAllText('.env',$t)"
         echo .env fajl kreiran!
     ) else (
         echo UPOZORENJE: .env.example ne postoji!

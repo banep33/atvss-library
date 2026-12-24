@@ -15,6 +15,12 @@ class Knjiga extends Model
         'opis', 'slika', 'je_eknjiga', 'eknjiga_link',
     ];
 
+    /**
+     * Link e-knjige ne ide u JSON automatski: katalog je javan, a link je samo
+     * za prijavljene. Ko sme da ga vidi dobija ga izričito (KnjigaController::show).
+     */
+    protected $hidden = ['eknjiga_link'];
+
     protected $casts = [
         'godina_izdavanja' => 'integer',
     ];

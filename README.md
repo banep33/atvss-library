@@ -87,7 +87,7 @@ cd atvss-library/backend
 composer install
 npm install && npm run build
 
-cp .env.example .env
+cp .env.example .env            # za lokalni rad u .env postaviti APP_ENV=local
 php artisan key:generate
 php artisan migrate --seed
 
@@ -98,6 +98,9 @@ Na Windows-u isto rade skripte `setup.bat` i `start-dev.bat` iz korena projekta.
 
 Aplikacija je dostupna na http://localhost:8000. Test nalozi se kreiraju
 seederom (`database/seeders/UserSeeder.php`), npr. član `jovana@example.com` / `demo1234`.
+
+Demo nalozi i demo lozinka postoje samo uz `APP_ENV=local`. Na serveru se lozinke
+početnih naloga zadaju kroz `SEED_ADMIN_LOZINKA` i `SEED_BIBLIOTEKAR_LOZINKA`.
 
 > Imena, mejlovi, telefoni, lozinke i adrese servera u ovom repou su izmišljeni
 > i služe samo za lokalnu demonstraciju.

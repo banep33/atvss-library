@@ -140,7 +140,7 @@
     <div class="eknjiga-info-box">
         <h3> <i class="fa-solid fa-book"></i> Ovo je E-knjiga</h3>
         <p>Pristupite knjizi online klikom na dugme ispod:</p>
-        <a href="{{ $knjiga->eknjiga_link }}" target="_blank" class="btn-eknjiga">
+        <a href="{{ $knjiga->eknjiga_link }}" target="_blank" rel="noopener noreferrer" class="btn-eknjiga">
             <i class="fa-solid fa-link"></i> Otvori E-knjigu
         </a>
     </div>
@@ -391,9 +391,11 @@
         </div>
         <div style="padding: 20px; text-align: center;">
             <p style="margin-bottom: 15px;">Kliknite na dugme ispod da pristupite e-knjizi:</p>
-            <a href="{{ $knjiga->eknjiga_link }}" target="_blank" class="btn-save" style="display: inline-block; text-decoration: none;">
+            @if($user)
+            <a href="{{ $knjiga->eknjiga_link }}" target="_blank" rel="noopener noreferrer" class="btn-save" style="display: inline-block; text-decoration: none;">
                 <i class="fa-brands fa-leanpub"></i> Otvori e-knjigu
             </a>
+            @endif
         </div>
     </div>
 </div>
@@ -464,9 +466,9 @@
     const knjigaId = {{ $knjiga->id }};
     const userId = {{ $user ? $user->id : 'null' }};
     const isEknjiga = {{ $knjiga->je_eknjiga ? 'true' : 'false' }};
-    const userClanKarta = '{{ $user ? $user->broj_clanske_karte : '' }}';
+    const userClanKarta = @js($user?->broj_clanske_karte ?? '');
     const isAdmin = {{ $user && $user->isAdminOrBibliotekar() ? 'true' : 'false' }};
-    const inBroj = '{{ $knjiga->in_broj }}';
+    const inBroj = @js((string) $knjiga->in_broj);
 
     const isBibliotekar = {{ $user && $user->isBibliotekar() ? 'true' : 'false' }};
     const isAdminOrBibliotekar = isAdmin || isBibliotekar;

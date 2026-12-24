@@ -20,15 +20,19 @@ use App\Http\Middleware\EnsureEvalToken;
 // JAVNE RUTE (bez autentifikacije)
 // ============================================
 
-Route::get('/knjige', [KnjigaController::class, 'index']);
-Route::get('/knjige/{id}', [KnjigaController::class, 'show']);
-Route::get('/zanrovi', [ZanrController::class, 'indexApi']);
-// Knjige jednog žanra — koristi modal na stranici knjige. Javna je, kao i
-// /knjige, i vraća strogo manje od nje (id, naslov, autor).
-Route::get('/zanrovi/{id}/knjige', [ZanrController::class, 'knjigeApi']);
+// Granica protiv zatrpavanja zahtevima; široka je jer ceo kampus može da
+// deli jednu IP adresu (vidi AppServiceProvider).
+Route::middleware('throttle:javno')->group(function () {
+    Route::get('/knjige', [KnjigaController::class, 'index']);
+    Route::get('/knjige/{id}', [KnjigaController::class, 'show']);
+    Route::get('/zanrovi', [ZanrController::class, 'indexApi']);
+    // Knjige jednog žanra — koristi modal na stranici knjige. Javna je, kao i
+    // /knjige, i vraća strogo manje od nje (id, naslov, autor).
+    Route::get('/zanrovi/{id}/knjige', [ZanrController::class, 'knjigeApi']);
 
-Route::get('/najcitanije-knjige', [KnjigaController::class, 'najcitanije']);
-Route::get('/najnovije-knjige', [KnjigaController::class, 'najnovije']);
+    Route::get('/najcitanije-knjige', [KnjigaController::class, 'najcitanije']);
+    Route::get('/najnovije-knjige', [KnjigaController::class, 'najnovije']);
+});
 
 // ============================================
 // ULOGOVANI KORISNICI (član, bibliotekar, admin)
@@ -138,7 +142,7 @@ Route::middleware(['bibliotekar'])->group(function () {
             $query->where('role', 'admin');
         }
         return response()->json([
-            'korisnici' => $query->select('id', 'ime', 'prezime', 'broj_clanske_karte', 'tip_clana')->get()
+            'korisnici' => $query->select('id', 'ime', 'prezime', 'broj_clanske_karte')->get()
         ]);
     });
 
@@ -158,8 +162,15 @@ Route::middleware(['bibliotekar'])->group(function () {
 // ============================================
 
 Route::middleware(['admin'])->group(function () {
-    Route::match(['DELETE', 'POST'], '/admin/delete-all-knjige', [AdminController::class, 'deleteAllKnjige']);
+    Route::match(['DELETE', 'POST'], '/admin/delete-all-knjige', [AdminController::class, 'deleteAllKnjige'])
+        ->middleware('throttle:5,1');
 });
+
+
+// backend/routes/api.php — DODATI na kraj postojećeg fajla
+// (Ne zamenjuje ceo fajl, samo dodaje AI rute)
+
+
 
 /*
 |--------------------------------------------------------------------------

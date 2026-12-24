@@ -302,25 +302,26 @@ async function deleteAllKnjige() {
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
             },
-            credentials: 'same-origin'
+            credentials: 'same-origin',
+            body: JSON.stringify({ potvrda: finalConfirm })
         });
 
         const data = await response.json();
 
         if (data.success) {
             resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--uspeh">
-                <strong><i class="fa-solid fa-check-circle"></i> ${data.message}</strong>
+                <strong><i class="fa-solid fa-check-circle"></i> ${escapeHtml(data.message)}</strong>
                 <br><em>Stranica će se osvežiti za 3 sekunde...</em>
             </div>`;
             setTimeout(() => location.reload(), 3000);
         } else {
             resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-                <strong>Greška:</strong> ${data.message}
+                <strong>Greška:</strong> ${escapeHtml(data.message)}
             </div>`;
         }
     } catch (error) {
         resultDiv.innerHTML = `<div class="maintenance-poruka maintenance-poruka--greska">
-            <strong>Greška:</strong> ${error.message}
+            <strong>Greška:</strong> ${escapeHtml(error.message)}
         </div>`;
     }
 }
