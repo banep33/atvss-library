@@ -1,0 +1,13 @@
+/backend/vendor/
+/backend/node_modules/
+/backend/storage/*.key
+/backend/storage/logs/*
+/backend/storage/framework/**
+/backend/bootstrap/cache/*.php
+/backend/database/*.sqlite
+*.sqlite.bak
+
+# Tajne ostaju lokalno; javan je samo šablon
+.env
+/backend/.env.*
+!/backend/.env.example
